@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+#
+# frank-spectrum — A cycle-accurate ZX Spectrum for the FRANK RP2350 boards
+#
+# Copyright (c) 2026 Mikhail Matveev <xtreme@rh1.tech>
+# https://github.com/rh1tech/frank-spectrum
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# pre-commit — no assistant's own files, and no advertising line in the others.
+
+set -uo pipefail
+exec "$(git rev-parse --show-toplevel)/tools/check-attribution.sh" --tree
