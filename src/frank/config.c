@@ -28,10 +28,20 @@ static const char *const gigas[] = { "off", "auto", "on" };
 static const char *const dacs[] = { "off", "clones", "on" };
 static const char *const outputs[] = { "board", "i2s", "pwm", "hdmi", "speaker", "headphones", "hat" };
 
+/* a card may go from an HDMI build to a VGA one: each has its own display, and keeps the other's */
+#if FRANK_VIDEO_OUT_VGA
+#define HDMI_DISPLAY cfg.display_other
+#define VGA_DISPLAY cfg.display
+#else
+#define HDMI_DISPLAY cfg.display
+#define VGA_DISPLAY cfg.display_other
+#endif
+
 /* names: what the values 0 to max are called; NULL: they are numbers */
 static const struct { const char *key; int *value; int max, usual; const char *const *names; } keys[] = {
     { "issue2", &cfg.issue2, 1, 0, NULL }, { "late", &cfg.late, 1, 0, NULL },
-    { "display", &cfg.display, DISPLAYS - 1, 0, displays }, { "colours", &cfg.colours, COLOURS - 1, 0, colours },
+    { "display", &HDMI_DISPLAY, DISPLAYS - 1, DISPLAY_576, displays }, { "display_vga", &VGA_DISPLAY, DISPLAYS - 1, DISPLAY_480_60, displays },
+    { "colours", &cfg.colours, COLOURS - 1, 0, colours },
     { "audio", &cfg.audio, FRANK_AUDIO_HAT, 0, outputs }, { "volume", &cfg.volume, 16, 16, NULL },
     { "stereo", &cfg.stereo, 2, SOUND_ACB, stereo }, { "turbosound", &cfg.turbosound, 2, TS_FM, turbosounds },
     { "dac", &cfg.dac, 2, DAC_CLONES, dacs }, { "saa1099", &cfg.saa, 1, 0, NULL }, { "general_sound", &cfg.gs, 2, 0, NULL },

@@ -169,6 +169,86 @@ static void __not_in_flash_func(line_fill)(uint32_t row, uint32_t sub, frank_lin
     out->xscale = 2;
 }
 
+#if VIDEO_ROWS
+/* ---- composite, and HDMI from the PIO: the middle 320 x 240 of the picture, a palette index a pixel ----
+ * 0 to 15 the machine's colours, 16 to 79 ULAplus's, from 80 on the halves of two of the
+ * 16: of a Gigascreen's two pictures, and of two pixels of a line of 512 */
+enum { ROW_W = 320, ROW_H = 240, ROW_RING = 4, MIXES = 80 };
+static uint8_t mix[16][16], lum[256], rows[ROW_RING][ROW_W] __attribute__((aligned(4)));
+static uint16_t plus_was[64];
+static volatile bool full;                  /* the menus are 640 x 480, not halved */
+
+static void row_colours(void)
+{
+    static uint8_t rgb[256][3];
+    int n = MIXES;
+#define PUT(i, c) (rgb[i][0] = (uint8_t)(((c) >> 8 & 15) * 17), rgb[i][1] = (uint8_t)(((c) >> 4 & 15) * 17), rgb[i][2] = (uint8_t)(((c) & 15) * 17))
+    memcpy(plus_was, zx.plus_rgb, sizeof plus_was);
+    for (int i = 0; i < 16; i++) PUT(i, palette[i]);
+    for (int i = 0; i < 64; i++) PUT(16 + i, plus_was[i]);
+    for (int a = 0; a < 16; a++) {
+        mix[a][a] = (uint8_t)a;
+        for (int b = 0; b < a; b++, n++) {
+            const unsigned p = palette[a], q = palette[b];
+            PUT(n, (p & q) + ((p ^ q) >> 1 & 0x777));
+            mix[a][b] = mix[b][a] = (uint8_t)n;
+        }
+    }
+#undef PUT
+    frank_video_set_palette(rgb[0], 3);
+}
+
+void video_menu_palette(const uint32_t *rgb)
+{
+    for (int i = 0; i < 256; i++) lum[i] = (uint8_t)(((rgb[i] >> 16 & 255) * 77 + (rgb[i] >> 8 & 255) * 150 + (rgb[i] & 255) * 29) >> 8);
+}
+
+static const uint8_t *__not_in_flash_func(row)(uint32_t y)
+{
+    static const uint8_t *frame;
+    static bool two;
+    uint8_t *const line = rows[y % ROW_RING], *to = line;
+    if (showing == SHOW_MENUS && full) return y < 480 ? lend_row((int)y) : NULL;
+    if (y >= ROW_H || showing == SHOW_BLACK) return NULL;
+    if (showing == SHOW_MENUS) {        /* 640 x 480: the lightest of each four, so that thin letters stay */
+        const uint8_t *a = lend_row((int)(2 * y)), *b = lend_row((int)(2 * y + 1));
+        for (int x = 0; x < ROW_W; x++, a += 2, b += 2) {
+            uint8_t p = a[0];
+            if (lum[a[1]] > lum[p]) p = a[1];
+            if (lum[b[0]] > lum[p]) p = b[0];
+            if (lum[b[1]] > lum[p]) p = b[1];
+            *to++ = p;
+        }
+        return line;
+    }
+    if (!y || !frame) { frame = shown; two = mixed[frame == buffers[1]]; }
+    const unsigned at = y + (ZX_H - ROW_H) / 2, first = (ZX_W - ROW_W) / 2 / 8;
+    const uint32_t *const marks = (const uint32_t *)(const void *)(frame + ZX_PICTURE) + at * 2;
+    const uint8_t *from = frame + at * ZX_STRIDE + first * 4;
+    for (unsigned u = first; u < first + ROW_W / 8; u++, from += 4, to += 8) {
+        if (!(marks[u >> 5] >> (u & 31) & 1)) {
+            for (unsigned i = 0; i < 4; i++) to[i * 2] = from[i] >> 4, to[i * 2 + 1] = from[i] & 15;
+        } else if (two) {               /* half of each picture */
+            const unsigned a = from[0], b = from[1];
+            for (unsigned i = 0; i < 8; i++)
+                to[i] = mix[a << i & 0x80 ? from[2] >> 4 : from[2] & 15][b << i & 0x80 ? from[3] >> 4 : from[3] & 15];
+        } else if (from[3] == 1) {      /* ULAplus: 8 pixels, their colours by the attribute */
+            const unsigned of = 16 + (from[2] >> 6) * 16, ink = of + (from[2] & 7), paper = of + 8 + (from[2] >> 3 & 7);
+            for (unsigned i = 0; i < 8; i++) to[i] = (uint8_t)(from[0] << i & 0x80 ? ink : paper);
+        } else {                        /* 16 pixels of 512 across: a pair each, of ULAplus's the ink if there is any */
+            const unsigned ink = from[2] & 15, paper = from[2] >> 4, bits = (unsigned)from[0] << 8 | from[1];
+            const uint8_t none = (uint8_t)(from[3] ? 32 + paper : paper), all = (uint8_t)(from[3] ? 32 + ink : ink);
+            const uint8_t one = from[3] ? all : mix[ink][paper];
+            for (unsigned i = 0; i < 8; i++) {
+                const unsigned p = bits >> (14 - 2 * i) & 3;
+                to[i] = !p ? none : p == 3 ? all : one;
+            }
+        }
+    }
+    return line;
+}
+#endif
+
 static void __not_in_flash_func(make_sound)(void)
 {
     static int16_t pcm[1100 * 2];
@@ -224,6 +304,18 @@ static void window(int what)
 
 bool video_show(int what)
 {
+#if VIDEO_ROWS
+    showing = SHOW_BLACK;
+    frames(2);
+#if VIDEO_PIO
+    full = what == SHOW_MENUS && frank_video_set_mode(640, 480);
+    if (!full) frank_video_set_mode(ROW_W, ROW_H);
+    frames(2);                  /* it changes at a frame's start, and is done with the memory lent for it */
+#endif
+    if (what == SHOW_PICTURE) row_colours();
+    showing = (uint8_t)what;
+    return true;
+#endif
     const frank_timing_t *const t = frank_video_cur_timing();
     if (what == SHOW_MENUS && (!t || t->h_active < 640 || t->v_active < 480 || !frank_video_formats())) return false;
     showing = SHOW_BLACK;
@@ -238,6 +330,14 @@ bool video_show(int what)
 void video_display(int display)
 {
     static const int modes[DISPLAYS] = { FRANK_MODE_720x576_50, FRANK_MODE_640x480_50, FRANK_MODE_640x480_60 };
+#if VIDEO_ROWS
+#if FRANK_VIDEO_OUT_CVBS || VIDEO_PIO
+    display_mode = DISPLAY_480_60;          /* 60 Hz: the frames go by the clock */
+#else
+    display_mode = DISPLAY_576;             /* PAL: by its fields */
+#endif
+    return;
+#endif
     if (!frank_video_select_mode(modes[display])) return;
     display_mode = display;
     window(SHOW_PICTURE);
@@ -257,6 +357,9 @@ void video_colours(int colours)
             for (int k = 0; k < 3; k++) tube_c[i] = tube_c[i] << 8 | (uint32_t)((c[k] * 8 - y + 130) / 4);
         }
     }
+#if VIDEO_ROWS
+    if (showing != SHOW_MENUS) row_colours();
+#endif
 }
 
 /* Gigascreen: two pictures in turn that an eye, and a slow tube, take for one with more colours. By itself: where the
@@ -352,6 +455,9 @@ static void pace(void)
     static uint32_t display;
     static uint64_t next;
     const uint64_t now = time_us_64();
+#if VIDEO_ROWS
+    if (memcmp(plus_was, zx.plus_rgb, sizeof plus_was)) row_colours();
+#endif
     if (display_mode == DISPLAY_480_60) {
         const uint32_t us = (uint32_t)((uint64_t)zx.frame_t * 1000000 / zx.model->cpu_hz);
         if (now > next + 100000) next = now;            /* it was away */
@@ -380,6 +486,7 @@ int main(void)
     frank_console_add("ay", cmd_ay, "REGISTER VALUE: a write to the AY");
     frank_console_add("late", cmd_late, "0|1: the ULA's timing");
     frank_console_add("stat", cmd_stat, "the time a frame takes, the worst one since the last stat");
+    frank_video_init();         /* first: the PIO's HDMI has its DMA channels by number, and a USB host takes any */
     frank_input_init();
     wires_init();
 
@@ -389,8 +496,14 @@ int main(void)
     wifi_load();
     history_keep(cfg.go_back);
     video_colours(cfg.colours);
-    frank_video_init();
+#if VIDEO_ROWS
+#if !VIDEO_PIO
+    frank_video_set_composite_pal(true);    /* where there is a choice: a Spectrum's 50 Hz */
+#endif
+    frank_video_set_row_callback(row);      /* (video_colours() has set the palette: a second one before the start waits for ever on the PIO) */
+#else
     frank_video_set_line_callback(line);
+#endif
     video_display(cfg.display);
     zx.fb = buffers[1];
     if (!start_model(cfg.model)) start_model(ZX_48);

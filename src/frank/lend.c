@@ -9,6 +9,7 @@
  * are aside in PSRAM, and their rows are the screen.
  */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "app.h"
 #include "frank/input.h"
@@ -17,7 +18,14 @@
 #include "pico/stdlib.h"
 #include "ui_core.h"
 
-enum { ROW = UI_SCREEN_W, BLOCKS = 5 };
+enum { ROW = UI_SCREEN_W, BLOCKS = 6, EXTRA = 5 };
+#if VIDEO_PIO
+/* the PIO's 640 x 480 needs tables of 27 KB while it is on: the end of the sound's queue. The rows that
+ * are short then are the heap's, block[EXTRA], as long as the menus are shown (frank-micro's way) */
+enum { TABLES = 27 * 1024 };
+static uint8_t *tables;
+void *frank_video_hires_memory(size_t n) { return n <= TABLES ? tables : NULL; }
+#endif
 
 static struct { uint8_t *at; size_t size; int first, rows; } block[BLOCKS];
 static uint8_t *aside;
@@ -34,13 +42,21 @@ static bool prepare(void)
     block[2].at = machine_rom; block[2].size = sizeof machine_rom;
     block[3].at = queue; block[3].size = n;
     block[4].at = machine_trdos; block[4].size = sizeof machine_trdos;
-    for (int i = 0; i < BLOCKS; i++) {
+    for (int i = 0; i < EXTRA; i++) {
         block[i].first = rows;
         block[i].rows = (int)(block[i].size / ROW);
+#if VIDEO_PIO
+        if (i == 3) {
+            tables = queue + n - TABLES;
+            block[i].rows = (int)((n - TABLES) / ROW);
+        }
+#endif
         rows += block[i].rows;
         total += block[i].size;
     }
-    if (rows < UI_SCREEN_H) { printf("menus: only %d rows\n", rows); return false; }
+    block[EXTRA].first = rows;
+    block[EXTRA].rows = rows < UI_SCREEN_H ? UI_SCREEN_H - rows : 0;
+    if (block[EXTRA].rows && !VIDEO_PIO) { printf("menus: only %d rows\n", rows); return false; }
     if (!(aside = frank_psram_malloc(total))) printf("menus: no PSRAM\n");
     return aside != NULL;
 }
@@ -57,6 +73,13 @@ bool lend_out(void)
     uint8_t *to;
     if (out) return true;
     if (!prepare()) return false;
+#if VIDEO_PIO
+    if (block[EXTRA].rows && !(block[EXTRA].at = frank_sram_malloc((size_t)block[EXTRA].rows * ROW))) {
+        printf("menus: no SRAM for %d rows\n", block[EXTRA].rows);
+        return false;
+    }
+    if (block[EXTRA].rows) memset(block[EXTRA].at, 0, (size_t)block[EXTRA].rows * ROW);
+#endif
     sound_hold(true);
     video_show(SHOW_BLACK);
     to = aside;
@@ -76,6 +99,10 @@ void lend_in(void)
     video_show(SHOW_BLACK);
     for (int i = 0; i < BLOCKS; from += block[i++].size) memcpy(block[i].at, from, block[i].size);
     out = false;
+#if VIDEO_PIO
+    free(block[EXTRA].at);
+    block[EXTRA].at = NULL;
+#endif
     video_show(SHOW_PICTURE);
     sound_hold(false);
 }
@@ -119,6 +146,9 @@ void ui_hal_palette(const uint32_t *rgb)
         p[i * 3 + 1] = (uint8_t)(rgb[i] >> 8);
         p[i * 3 + 2] = (uint8_t)rgb[i];
     }
+#if VIDEO_ROWS
+    video_menu_palette(rgb);
+#endif
     frank_video_set_palette(p, 3);
 }
 
@@ -126,7 +156,7 @@ void ui_hal_palette(const uint32_t *rgb)
 uint32_t ui_hal_quantize(uint32_t c) { return (c >> 4 & 0x0F0F0F) * 17; }
 void *ui_hal_alloc(size_t n) { return frank_psram_malloc(n); }
 uint32_t ui_hal_ms(void) { return to_ms_since_boot(get_absolute_time()); }
-bool ui_hal_text_crisp(void) { return !strcmp(frank_video_backend(), "composite") || !strcmp(frank_video_backend(), "tv"); }
+bool ui_hal_text_crisp(void) { return !strcmp(frank_video_backend(), "composite") || !strcmp(frank_video_backend(), "cvbs") || !strcmp(frank_video_backend(), "tv"); }
 
 static uint8_t held[32], typed[16];
 static unsigned typed_w, typed_r;

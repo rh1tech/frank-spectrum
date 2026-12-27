@@ -51,7 +51,9 @@ static const char *models[ZX_MODELS];
 static bool there[ZX_MODELS];
 static const char *const issue_opts[] = { "Issue 3", "Issue 2" };
 static const char *const late_opts[] = { "Early", "Late" };
+#if !VIDEO_ROWS
 static const char *const display_opts[] = { "720x576, 50 Hz", "640x480, 50 Hz", "640x480, 60 Hz" };
+#endif
 static const char *const colour_opts[] = { "Normal", "Bright", "Black and white" };
 static const char *const audio_opts[] = { "Board", "I2S DAC", "PWM", "HDMI", "Speaker", "Headphones", "DAC HAT" };
 static const char *const stereo_opts[] = { "Mono", "ABC", "ACB" };
@@ -63,12 +65,14 @@ static bool has_ula(void) { return zx_models[cfg.model].io_contended && !zx_mode
 static bool audio_ok(int v) { return frank_audio_available((frank_audio_out_t)v); }
 static int get_audio(void) { return audio_ok(cfg.audio) ? cfg.audio : FRANK_AUDIO_AUTO; }
 static void set_audio(int v) { cfg.audio = v; }
+#if !VIDEO_ROWS
 static bool display_ok(int v)
 {
     static const int modes[] = { FRANK_MODE_720x576_50, FRANK_MODE_640x480_50, FRANK_MODE_640x480_60 };
     frank_timing_t t;
     return frank_video_timing(modes[v], frank_video_vb(), clock_get_hz(clk_sys) / 1000000, &t);
 }
+#endif
 static bool own_keys(void) { return cfg.joystick == JOY_KEYS; }
 static bool has_last(void) { return last_file[0]; }
 static int get_autostart(void) { return last_file[0] && !strcmp(cfg.autostart, last_file); }
@@ -94,7 +98,9 @@ static const char *const turbo_opts[] = { "Off", "On", "With FM" };
 static const char *const dac_opts[] = { "Off", "On the clones", "On" };
 static const char *const gs_opts[] = { "Off", "512 KB", "2 MB" };
 static const char *const cart_opts[] = { "Nothing", "divMMC", "Multiface", "Interface 1" };
+#if !VIDEO_ROWS
 static const char *const tube_opts[] = { "Off", "Scanlines", "PAL television" };
+#endif
 static const char *const giga_opts[] = { "Off", "By itself", "Always" };
 static bool gs_can, cart_can[CARTS];
 static bool gs_ok(int v) { return !v || gs_can; }
@@ -108,12 +114,20 @@ static const si_item_t machine[] = {
       .help = "Late: a T-state on, as a warm machine may be. Some demos show it." },
 };
 static const si_item_t picture[] = {
+#if !VIDEO_ROWS        /* one mode, and no lines of its own */
     { "Display", SI_RADIO, 0, DISPLAYS - 1, display_opts, .opt_ok = display_ok, .var = &cfg.display,
+#if FRANK_VIDEO_OUT_VGA
+      .help = "Every monitor takes 640x480 at 60 Hz. The two at 50 Hz are smooth, and 720x576 has the whole border, but few monitors take them." },
+#else
       .help = "720x576 has the whole border. 640x480 cuts it; at 60 Hz it is not smooth, for displays that take nothing else." },
+#endif
+#endif
     { "Gigascreen", SI_RADIO, 0, 2, giga_opts, .var = &cfg.giga,
       .help = "Two pictures in turn are shown as one, without flicker. By itself: when a program changes them in every frame." },
+#if !VIDEO_ROWS
     { "Tube", SI_RADIO, 0, TUBE_PAL, tube_opts, .var = &cfg.tube,
       .help = "Scanlines: every second line is darker. PAL: and colours run a little to the right, as an aerial socket gave them." },
+#endif
     { "Colours", SI_RADIO, 0, COLOURS - 1, colour_opts, .var = &cfg.colours, .help = "Black and white is how many of us had it." },
 };
 static const si_item_t sound[] = {

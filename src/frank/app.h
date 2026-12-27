@@ -24,6 +24,7 @@ enum { COLOURS_NORMAL, COLOURS_BRIGHT, COLOURS_GREY, COLOURS };
 typedef struct {
     int model, issue2, late;
     int display, colours;
+    int display_other;                      /* the one of the output that this build has not */
     int audio, volume, stereo, turbosound;  /* frank_audio_out_t; 0 to 16; SOUND_* */
     int joystick, arrows;                   /* the arrow keys are one too */
     int pad[PAD_KEYS];                      /* key_names[]: the first five for JOY_KEYS */
@@ -56,6 +57,14 @@ void video_unmix(uint8_t *fb);              /* one of buffers[]: no Gigascreen i
 bool shown_mixed(void);                     /* it is of two pictures: zx_mixed_pixel() */
 enum { SHOW_PICTURE, SHOW_BLACK, SHOW_MENUS };
 bool video_show(int what);                  /* false: this output has no room for the menus */
+/* composite and the PIO's HDMI (VIDEO_PIO) take rows of 320 bytes through a palette, 240 of them, and have one
+ * mode; the PIO's menus are 640 x 480 */
+#if FRANK_VIDEO_OUT_CVBS || FRANK_VIDEO_OUT_COMPOSITE || VIDEO_PIO
+#define VIDEO_ROWS 1
+#else
+#define VIDEO_ROWS 0
+#endif
+void video_menu_palette(const uint32_t *rgb);   /* VIDEO_ROWS: the menus' colours, 256 */
 void video_display(int display);            /* DISPLAY_* */
 void video_colours(int colours);
 uint32_t video_colour(int i);               /* 0xRRGGBB, as it is shown */

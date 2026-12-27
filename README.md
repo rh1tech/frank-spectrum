@@ -1,7 +1,7 @@
 # frank-spectrum
 
 A cycle-accurate ZX Spectrum for the RP2350: the 48K, 128K, +2, +2A and +3, the Pentagon, the Scorpion and
-the Timex machines, on HDMI, with tapes, disks and snapshots from an SD card, and with a network card, from the internet.
+the Timex machines, on HDMI, VGA or composite, with tapes, disks and snapshots from an SD card, and with a network card, from the internet.
 Accuracy is measured, not claimed: [docs/ACCURACY.md](docs/ACCURACY.md) says what is compared with a real machine, and what still
 differs. The boards (frank-sdk board files, 504 MHz; the Fruit Jam at its own clock):
 
@@ -15,10 +15,16 @@ differs. The boards (frank-sdk board files, 504 MHz; the Fruit Jam at its own cl
 | FRANK Next rev B (the master) | `nb_frank-spectrum_A_BB.uf2` | HDMI, codec | native port | built, not run |
 | FRANK Z0 | `fz_frank-spectrum_A_BB.uf2` | HDMI, codec | PIO-USB | built, not run |
 | FRANK Nano | `fn_frank-spectrum_A_BB.uf2` | HDMI | PIO-USB | built, not run |
-| Waveshare RP2350-PiZero | `z0_frank-spectrum_A_BB.uf2` | HDMI (PIO), an I2S module | native and PIO-USB | built, not run |
-| Olimex PICO-OP, Pico 2 | `op_frank-spectrum_A_BB.uf2` | HDMI, PWM | native port | built, not run |
+| Waveshare RP2350-PiZero | `z0_frank-spectrum_A_BB.uf2` | HDMI (PIO), an I2S module | native and PIO-USB | yes |
+| Olimex PICO-PC, Pico 2 | `op_frank-spectrum_A_BB.uf2` | HDMI, PWM | native port | built, not run |
 | Olimex RP2350pc | `ol_frank-spectrum_A_BB.uf2` | HDMI, codec | native port | built, not run |
 | Adafruit Fruit Jam | `af_frank-spectrum_A_BB.uf2` | HDMI, codec | PIO-USB | built, not run |
+| FRANK M2, VGA | `m2_frank-spectrum_vga_A_BB.uf2` | VGA, I2S DAC | native port | yes |
+| FRANK M1, VGA | `m1_frank-spectrum_vga_A_BB.uf2` | VGA (PIO), I2S DAC | native port | built, not run |
+| FRANK PGA rev B, VGA | `pb_frank-spectrum_vga_A_BB.uf2` | VGA, I2S DAC | native port | built, not run |
+| Olimex PICO-PC, Pico 2, VGA | `op_frank-spectrum_vga_A_BB.uf2` | VGA, PWM | native port | built, not run |
+| FRANK PGA rev B, composite from one pin | `pb_frank-spectrum_cvbs_A_BB.uf2` | composite (NTSC), I2S DAC | native port | yes |
+| FRANK M2, composite | `m2_frank-spectrum_composite_A_BB.uf2` | composite (PAL), I2S DAC | native port | built, not run |
 
 ![Welcome screen](screenshots/welcome.png)
 ![File browser](screenshots/files.png)
