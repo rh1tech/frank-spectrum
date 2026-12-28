@@ -231,7 +231,7 @@ static void mouse(void)
     uint8_t buttons = 0;
     frank_input_mouse(&dx, &dy, &wheel, &buttons);
     zx.mouse_x = (uint8_t)(zx.mouse_x + dx);
-    zx.mouse_y = (uint8_t)(zx.mouse_y - dy);        /* upwards */
+    zx.mouse_y = (uint8_t)(zx.mouse_y + dy);        /* both upwards */
     zx.mouse_buttons = (uint8_t)((buttons & 4) | (buttons & 1) << 1 | (buttons >> 1 & 1));
 }
 
